@@ -58,6 +58,9 @@ app.use("/manage", async (req, res, next) => {
   next();
 });
 app.get("/manage", (_req, res) =>
+  res.sendFile(fileURLToPath(new URL("entry.html", import.meta.url))),
+);
+app.get("/manage/tenant", (_req, res) =>
   res.sendFile(fileURLToPath(new URL("index.html", import.meta.url))),
 );
 app.get("/manage/dashboard.js", (_req, res) =>
