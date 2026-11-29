@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Hushed 账号管理</title
+  ><link rel="stylesheet" href="/manage/swagger-ui.css" /><style>
+    body {
+      font: 16px system-ui;
+      margin: 24px auto;
+      max-width: 1200px;
+      padding: 0 20px;
+      color: #202631;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+    }
+    td,
+    th {
+      text-align: left;
+      padding: 8px;
+      border-bottom: 1px solid #ddd;
+    }
+    code {
+      overflow-wrap: anywhere;
+    }
+  </style>
+  <h1>Hushed 账号管理</h1>
+  <h2>最近的审计记录</h2>
+  <div id="logs" role="status">加载中…</div>
+  <h2>租户管理 API</h2>
+  <div id="api"></div>
+  <script src="/manage/swagger-ui-bundle.js"></script>
+  <script src="/manage/dashboard.js"></script>
+</html>

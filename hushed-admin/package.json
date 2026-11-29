@@ -1,0 +1,10 @@
+{
+  "name": "hushed-tenant-admin",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "express": "5.1.0",
+    "jose": "6.1.2",
+    "swagger-ui-dist": "5.30.0"
+  }
+}
