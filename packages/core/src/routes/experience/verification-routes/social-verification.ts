@@ -108,7 +108,6 @@ export default function socialVerificationRoutes<T extends ExperienceInteraction
         payload: {
           connectorId,
           verificationId,
-          connectorData,
         },
       });
 

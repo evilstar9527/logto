@@ -18,9 +18,10 @@ import { generateStandardId } from '@logto/shared/universal';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
 import { defaultMetadata, jwksUri, issuer, authorizationEndpoint } from './constant.js';
-import { appleConfigGuard, dataGuard } from './types.js';
+import { appleConfigGuard, dataGuard, type AppleConfig } from './types.js';
 
 const generateNonce = () => generateStandardId();
+const appleKeys = createRemoteJWKSet(new URL(jwksUri));
 
 // Apple sends `email_verified` as either a boolean or a string.
 // See https://developer.apple.com/documentation/signinwithapplejs/authorizationi/id_token
@@ -57,10 +58,46 @@ const getAuthorizationUri =
     return `${authorizationEndpoint}?${queryParameters.toString()}`;
   };
 
+const verifyNonce = async (
+  nonce: unknown,
+  required: boolean,
+  getSession: Parameters<GetUserInfo>[1]
+) => {
+  if (!required && !nonce) {
+    return;
+  }
+
+  assert(
+    getSession,
+    new ConnectorError(ConnectorErrorCodes.NotImplemented, {
+      message: "'getSession' is not implemented.",
+    })
+  );
+  const { nonce: validationNonce } = await getSession();
+
+  assert(
+    validationNonce && typeof nonce === 'string' && validationNonce === nonce,
+    new ConnectorError(ConnectorErrorCodes.SocialIdTokenInvalid)
+  );
+};
+
+const tokenValidationOptions = ({ clientId, nativeBundleIds }: AppleConfig, native: boolean) => {
+  if (!native) {
+    return { issuer, audience: clientId };
+  }
+  if (!nativeBundleIds?.length) {
+    throw new ConnectorError(ConnectorErrorCodes.SocialIdTokenInvalid);
+  }
+  return { issuer, audience: nativeBundleIds, requiredClaims: ['exp', 'iat', 'sub', 'nonce'] };
+};
+
 const getUserInfo =
   (getConfig: GetConnectorConfig): GetUserInfo =>
   async (data, getSession) => {
-    const { id_token: idToken, user } = await authorizationCallbackHandler(data);
+    const credentials = await authorizationCallbackHandler(data);
+    const { user } = credentials;
+    const native = 'native_id_token' in credentials;
+    const idToken = native ? credentials.native_id_token : credentials.id_token;
 
     if (!idToken) {
       throw new ConnectorError(ConnectorErrorCodes.SocialIdTokenInvalid);
@@ -69,38 +106,14 @@ const getUserInfo =
     const config = await getConfig(defaultMetadata.id);
     validateConfig(config, appleConfigGuard);
 
-    const { clientId } = config;
-
     try {
-      const { payload } = await jwtVerify(idToken, createRemoteJWKSet(new URL(jwksUri)), {
-        issuer,
-        audience: clientId,
-      });
+      const { payload } = await jwtVerify(
+        idToken,
+        appleKeys,
+        tokenValidationOptions(config, native)
+      );
 
-      if (payload.nonce) {
-        // TODO @darcy: need to specify error code
-        assert(
-          getSession,
-          new ConnectorError(ConnectorErrorCodes.NotImplemented, {
-            message: "'getSession' is not implemented.",
-          })
-        );
-        const { nonce: validationNonce } = await getSession();
-
-        assert(
-          validationNonce,
-          new ConnectorError(ConnectorErrorCodes.General, {
-            message: "'nonce' not presented in session storage.",
-          })
-        );
-
-        assert(
-          validationNonce === payload.nonce,
-          new ConnectorError(ConnectorErrorCodes.SocialIdTokenInvalid, {
-            message: "IdToken validation failed due to 'nonce' mismatch.",
-          })
-        );
-      }
+      await verifyNonce(payload.nonce, native, getSession);
 
       if (!payload.sub) {
         throw new ConnectorError(ConnectorErrorCodes.SocialIdTokenInvalid);
@@ -117,7 +130,7 @@ const getUserInfo =
             ? String(payload.email)
             : undefined,
         name: [user?.name?.firstName, user?.name?.lastName].filter(Boolean).join(' ') || undefined,
-        rawData: jsonGuard.parse(data),
+        rawData: native ? jsonGuard.parse(payload) : jsonGuard.parse(data),
       };
     } catch {
       throw new ConnectorError(ConnectorErrorCodes.SocialIdTokenInvalid);
@@ -128,7 +141,7 @@ const authorizationCallbackHandler = async (parameterObject: unknown) => {
   const result = dataGuard.safeParse(parameterObject);
 
   if (!result.success) {
-    throw new ConnectorError(ConnectorErrorCodes.General, JSON.stringify(parameterObject));
+    throw new ConnectorError(ConnectorErrorCodes.General, 'Invalid Apple authorization response.');
   }
 
   return result.data;

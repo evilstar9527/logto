@@ -77,7 +77,7 @@ export const verifySocialIdentity = async (
   } = libraries;
 
   const log = ctx.createLog('Interaction.SignIn.Identifier.Social.Submit');
-  log.append({ connectorId, connectorData });
+  log.append({ connectorId });
 
   const connector = await getConnector(connectorId);
 

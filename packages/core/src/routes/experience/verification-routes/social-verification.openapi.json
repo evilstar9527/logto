@@ -62,7 +62,7 @@
                     "description": "The ID of the social verification record. Optional for Google one tap login, as it does not have a pre-created social verification record in session."
                   },
                   "connectorData": {
-                    "description": "Arbitrary data returned by the social provider to complete the verification process."
+                    "description": "Data returned by the social provider. When the self-hosted Apple connector has native bundle IDs configured, this can contain a native_id_token from Sign in with Apple. The token must use the nonce from the current authorization session."
                   }
                 }
               }

@@ -8,7 +8,7 @@ const jwtVerify = vi.fn();
 
 vi.mock('jose', () => ({
   jwtVerify,
-  createRemoteJWKSet: vi.fn(),
+  createRemoteJWKSet: vi.fn(() => vi.fn()),
 }));
 
 const { authorizationEndpoint } = await import('./constant.js');
@@ -170,7 +170,7 @@ describe('getUserInfo', () => {
   it('should throw if id token is missing', async () => {
     const connector = await createConnector({ getConfig });
     await expect(connector.getUserInfo({}, vi.fn())).rejects.toStrictEqual(
-      new ConnectorError(ConnectorErrorCodes.General, '{}')
+      new ConnectorError(ConnectorErrorCodes.General, 'Invalid Apple authorization response.')
     );
   });
 
@@ -192,5 +192,42 @@ describe('getUserInfo', () => {
     await expect(connector.getUserInfo({ id_token: 'id_token' }, vi.fn())).rejects.toStrictEqual(
       new ConnectorError(ConnectorErrorCodes.SocialIdTokenInvalid)
     );
+  });
+});
+
+describe('native Apple identity', () => {
+  const bundleId = 'chat.hushed.mobile';
+  const nativeConfig = vi.fn().mockResolvedValue({ ...mockedConfig, nativeBundleIds: [bundleId] });
+
+  it('requires an allowed bundle ID and the current interaction nonce', async () => {
+    const connector = await createConnector({ getConfig: nativeConfig });
+    jwtVerify.mockResolvedValueOnce({
+      payload: { sub: 'linked-apple-user', nonce: 'interaction' },
+    });
+    const details = await connector.getUserInfo({ native_id_token: 'native-token' }, async () => ({
+      nonce: 'interaction',
+    }));
+    expect(details.id).toBe('linked-apple-user');
+    expect(details.rawData).not.toHaveProperty('native_id_token');
+    expect(jwtVerify).toHaveBeenLastCalledWith(
+      'native-token',
+      expect.anything(),
+      expect.objectContaining({
+        audience: [bundleId],
+        requiredClaims: ['exp', 'iat', 'sub', 'nonce'],
+      })
+    );
+  });
+
+  it('rejects a different nonce and requires explicit native configuration', async () => {
+    const connector = await createConnector({ getConfig: nativeConfig });
+    jwtVerify.mockResolvedValueOnce({ payload: { sub: 'linked-apple-user', nonce: 'old' } });
+    await expect(
+      connector.getUserInfo({ native_id_token: 'native-token' }, async () => ({ nonce: 'new' }))
+    ).rejects.toMatchObject({ code: ConnectorErrorCodes.SocialIdTokenInvalid });
+    const webOnly = await createConnector({ getConfig });
+    await expect(
+      webOnly.getUserInfo({ native_id_token: 'native-token' }, async () => ({ nonce: 'new' }))
+    ).rejects.toMatchObject({ code: ConnectorErrorCodes.SocialIdTokenInvalid });
   });
 });
